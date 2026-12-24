@@ -1,0 +1,11 @@
+.DS_Store
+__pycache__/
+*.pyc
+# downloaded by setup.sh, not ours to redistribute
+assets/music/*.mp3
+# project folders, if you work inside the repo
+/input/
+/example/
+/output/
+/work/
+/music/

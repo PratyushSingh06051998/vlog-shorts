@@ -1,0 +1,4 @@
+- Face detector YuNet (assets/models/face_detection_yunet_2023mar.onnx): OpenCV Zoo, MIT licence.
+- Face landmarker (assets/models/face_landmarker.task): Google MediaPipe, Apache 2.0.
+- Montserrat Bold: SIL Open Font License, see assets/fonts.
+- Sounds: see assets/sfx/CREDITS.md. Music is downloaded by setup.sh from Mixkit under its free licence and is not part of this package.
