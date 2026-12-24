@@ -118,8 +118,15 @@ class Tracker:
     def follow(self, meta, start, n, fps, frame, said):
         """-> per-frame crop centre x (0-1), per-frame face box in the output (cx, cy, h) or None, a note"""
         cw = min(1.0, meta["h"] * 9 / 16 / meta["w"])  # crop width as a share of the picture
-        fixed = {"left": cw / 2, "right": 1 - cw / 2, "center": 0.5}.get(frame, frame if isinstance(frame, (int, float)) else None)
+        fixed = frame if isinstance(frame, (int, float)) else {"left": cw / 2, "right": 1 - cw / 2, "center": 0.5}.get(str(frame))
         clamp = lambda v: np.clip(v, cw / 2, 1 - cw / 2)
+        if isinstance(frame, list):  # [[second, x], ...]: glide from one subject to the next
+            t = np.arange(n) / fps
+            p = np.full(n, float(frame[0][1]))
+            for (_, x0), (t1, x1) in zip(frame[:-1], frame[1:]):
+                u = np.clip((t - t1) / 0.7 + 0.5, 0, 1)
+                p += (x1 - x0) * u * u * (3 - 2 * u)
+            return clamp(p).tolist(), [None] * n, "moved as planned"
         none = [None] * n
         if frame == "fit":
             return "fit", none, "whole picture on a blurred background"
@@ -149,7 +156,7 @@ class Tracker:
                 act = np.zeros(ln)
                 if len(mi) > 4:  # moving lips = the opening keeps changing
                     mm = np.interp(fr, [q for q, _ in mi], [v for _, v in mi])
-                    act = np.convolve(np.abs(np.gradient(mm)), np.ones(fps) / fps, "same")
+                    act = np.convolve(np.abs(np.gradient(mm)), np.ones(fps) / fps)[(fps - 1) // 2:][:ln]  # "same" is too long for shots under a second
                 cols.append({**g, "on": near, "act": act, "size": float(np.median(g["h"][near]))})
             # strangers in the background of a view are not the subject
             cols = [c for c in cols if c["size"] >= 0.11 or (c["size"] >= 0.055 and (c["act"] * talk[s0:s1]).max(initial=0) > 0.004)]

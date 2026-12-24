@@ -172,19 +172,99 @@ def loudness(src, dst, target):
 
 # ---------------------------------------------------------------- words
 
-def transcribe(src, w, model, language, meta):
-    if not meta["audio"]:
-        return []
+PROMPT = "Bhai yahan snowfall ho rahi hai, gaadi phisal rahi hai, bahut tasty momos hain, chalo chalte hain, dhanyavaad."
+
+
+def load_model(name):
     from faster_whisper import WhisperModel
+    try:  # the graphics chip of an Apple Silicon Mac is several times faster
+        return WhisperModel(name, device="mps", compute_type="default")
+    except Exception:
+        return WhisperModel(name, device="cpu", compute_type="int8", cpu_threads=max(4, (os.cpu_count() or 4) - 2))
+
+
+def pcm16(src, w, af=""):
     wav = w / "speech.wav"
-    run(["ffmpeg", "-v", "error", "-y", "-i", src, "-vn", "-ac", "1", "-ar", "16000", wav])
-    print("transcribing on this computer...", flush=True)
-    m = WhisperModel(model, device="cpu", compute_type="int8", cpu_threads=max(4, (os.cpu_count() or 4) - 2))
-    segs, _ = m.transcribe(str(wav), language=None if language == "auto" else language, word_timestamps=True, vad_filter=True,
-                           vad_parameters={"min_silence_duration_ms": 400}, condition_on_previous_text=False, beam_size=5)
-    lines = to_lines([{"a": float(x.start), "b": float(x.end), "w": x.word.strip()} for s in segs for x in (s.words or [])])
+    run(["ffmpeg", "-v", "error", "-y", "-i", src, "-vn", "-ac", "1", "-ar", "16000"] + (["-af", af] if af else []) + [wav])
+    # read the wav here: newer PyAV versions break faster-whisper's own file reader
+    with wave.open(str(wav)) as f:
+        x = np.frombuffer(f.readframes(f.getnframes()), dtype="<i2").astype(np.float32) / 32768
     wav.unlink()
-    return lines
+    return x
+
+
+def speech_runs(src, w):
+    """[from, to] of every stretch of unbroken speech; between two of them there is a real pause"""
+    from faster_whisper.vad import VadOptions, get_speech_timestamps
+    x = pcm16(src, w, "highpass=f=110,lowpass=f=7500,afftdn=nr=12:nf=-35,dynaudnorm=f=250:g=11:m=12")
+    r = get_speech_timestamps(x, VadOptions(threshold=0.3, min_silence_duration_ms=300, speech_pad_ms=120))
+    return [[round(q["start"] / 16000, 2), round(q["end"] / 16000, 2)] for q in r]
+
+
+def stuck(text):
+    return bool(re.search(r"(\S+(?:\s+\S+){0,2})[\s,]*(?:\1[\s,]*){4,}", text))
+
+
+def listen(m, x, chunks, language, prompt=None):
+    """short pieces between pauses: noise in one place can then not spoil the rest"""
+    out = []
+    for a, b in chunks:
+        p = max(0.0, a - 0.2)
+        segs, _ = m.transcribe(x[int(p * 16000):int((b + 0.3) * 16000)], language=language, initial_prompt=prompt, word_timestamps=True,
+                               condition_on_previous_text=False, beam_size=5, temperature=[0.0, 0.4], max_new_tokens=200)
+        segs = list(segs)
+        if any(stuck(s.text) for s in segs):  # noise sent it round in circles: once more, repeats forbidden
+            segs, _ = m.transcribe(x[int(p * 16000):int((b + 0.3) * 16000)], language=language, initial_prompt=prompt, word_timestamps=True,
+                                   condition_on_previous_text=False, beam_size=5, temperature=[0.2, 0.6], max_new_tokens=120, no_repeat_ngram_size=3)
+            segs = [s for s in segs if not stuck(s.text)]
+        for s in segs:
+            out.append({"a": round(p + s.start, 2), "b": round(p + s.end, 2), "text": s.text.strip(), "sure": round(float(s.avg_logprob), 2),
+                        "words": [{"a": float(p + q.start), "b": float(p + q.end), "w": q.word.strip()} for q in s.words or []]})
+    return out
+
+
+def transcribe(src, w, model, language, meta):
+    """-> lines as spoken, a second hearing that gives the meaning, and the speech runs"""
+    if not meta["audio"]:
+        return [], [], []
+    runs = speech_runs(src, w)
+    chunks = []
+    for a, b in runs:
+        if chunks and a - chunks[-1][1] < 1.5 and b - chunks[-1][0] <= 14:
+            chunks[-1][1] = b
+        else:
+            chunks.append([a, b])
+    x = pcm16(src, w)
+    print("listening twice on this computer: the words, then the meaning...", flush=True)
+    m = load_model(model)
+    first = listen(m, x, chunks, None if language == "auto" else language)
+    second = [] if language == "en" else listen(m, x, chunks, "en", PROMPT)
+    return to_lines([q for s in first for q in s["words"]]), [{k: s[k] for k in ("a", "b", "text", "sure")} for s in second], runs
+
+
+def whole(a, b, runs, dur):
+    """move a cut to a pause, so nobody is cut off mid-sentence -> from, to, what could not be repaired"""
+    bad = []
+    for p, q in runs:
+        if p + 0.05 < a < q - 0.05:
+            if a - p <= 1.5:
+                a = p - 0.05
+            elif q - a <= 0.4:
+                a = q + 0.05
+            else:
+                bad.append(f"starts in the middle of speech; pauses at {p:.1f} and {q:.1f}")
+            break
+    for p, q in runs:
+        if p + 0.05 < b < q + 0.1:
+            if b - p <= 0.4 and p - 0.05 > a + 0.8:
+                b = p - 0.05
+            elif q - b <= 2.5:
+                b = q + 0.12
+            else:
+                bad.append(f"stops in the middle of speech; pauses at {p:.1f} and {q:.1f}")
+            break
+    nxt = [p for p, _ in runs if p > a + 0.3 and b - 0.15 < p < b]
+    return max(0.0, a), min(dur, nxt[0] - 0.01 if nxt else b), bad
 
 
 def to_lines(words):

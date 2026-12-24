@@ -131,11 +131,11 @@ def timeline(spoken, lines, texts, st, dur):
         nxt = groups[i + 1][0]["a"] if i + 1 < len(groups) else dur
         b = min(max(g[-1]["e"] + 0.25, g[0]["a"] + 0.45), nxt, dur)
         if b > g[0]["a"]:
-            out.append({"a": round(g[0]["a"], 3), "b": round(b, 3), "words": [{"t": z["t"], "a": round(z["a"], 3), "strong": z["strong"]} for z in g]})
+            out.append({"a": round(g[0]["a"], 3), "b": round(b, 3), "said": round(g[-1]["e"], 3), "words": [{"t": z["t"], "a": round(z["a"], 3), "strong": z["strong"]} for z in g]})
     return out
 
 
-def place(groups, boxes, fps, st):
+def place(groups, boxes, fps, st, texts=()):
     """keep the captions off the face: one height per run of captions"""
     half = 0.055
     prev = None
@@ -144,6 +144,8 @@ def place(groups, boxes, fps, st):
         opts = [st["caption_y"], 0.75, 0.62, 0.17]
         if prev and (not groups or g["a"] - prev[1] < 0.8):
             opts.insert(0, prev[0])
+        busy = [c["y"] for c in texts if c["a"] < g["b"] and c["b"] > g["a"]]
+        opts = [y for y in opts if all(abs(y - q) > 0.13 for q in busy)] or opts
 
         def hit(y):  # share of frames where the text band touches the face (chin included)
             return np.mean([y - half < b[1] + 0.56 * b[2] and y + half > b[1] - 0.6 * b[2] for b in fb]) if fb else 0
@@ -151,6 +153,64 @@ def place(groups, boxes, fps, st):
         y = min(opts, key=lambda y: (round(hit(y), 1), opts.index(y)))
         g["y"] = y
         prev = (y, g["b"])
+
+
+def timed(texts):
+    """caption keys like "200.4-204.6": your own wording for a stretch of speech -> made-up transcript lines"""
+    out = []
+    for k, v in texts.items():
+        m = re.fullmatch(r"([\d.]+)-([\d.]+)", k)
+        if not m:
+            continue
+        a, b = float(m[1]), float(m[2])
+        ws = v.replace("*", "").split()
+        t = np.cumsum([0] + [len(x) + 2 for x in ws]) / max(1, sum(len(x) + 2 for x in ws)) * (b - a) + a
+        out.append({"id": k, "a": a, "b": b, "words": [{"a": p, "b": q, "w": x} for x, p, q in zip(ws, t[:-1], t[1:])]})
+    return out
+
+
+def cards(clips, boxes, fps):
+    """on-screen text that sets the scene: [{a, b, t, y}], clear of the face"""
+    out = []
+    for c in clips:
+        if not c.get("text"):
+            continue
+        n = min(c["n"], round(float(c.get("text_for", 99)) * fps))
+        fb = [b for b in boxes[c["at"]:c["at"] + n] if b]
+        hit = lambda y: round(float(np.mean([y - 0.07 < b[1] + 0.5 * b[2] and y + 0.07 > b[1] - 0.55 * b[2] for b in fb])), 1) if fb else 0
+        opts = {"top": [0.15, 0.24, 0.80], "middle": [0.5], "bottom": [0.80]}[c.get("text_at", "top")]
+        if "split" in c and "text_at" not in c:
+            opts = [1 / len(c["split"])]  # on the seam, where it hides least
+        y = min(opts, key=lambda v: (hit(v), opts.index(v)))
+        if out and out[-1]["t"] == c["text"] and abs(out[-1]["b"] - c["at"] / fps) < 0.05:
+            out[-1]["b"] = (c["at"] + n) / fps  # the same text simply stays
+        else:
+            out.append({"a": c["at"] / fps, "b": (c["at"] + n) / fps, "t": c["text"], "y": y})
+    return out
+
+
+def zoom(starts, groups, n, fps, amount):
+    """scale per frame: slow pushes that alternate per clip, a small punch on the *key words*"""
+    push, punch = {"gentle": (0.05, 0.05), "lively": (0.09, 0.09)}.get(amount, (0, 0))
+    z = np.ones(n)
+    ends = starts[1:] + [n]
+    for i, (a, b) in enumerate(zip(starts, ends)):
+        u = np.linspace(0, 1, b - a)
+        z[a:b] += push * (u if i % 2 == 0 else 1 - u)
+    last = -9
+    for g in groups:
+        t = next((w["a"] for w in g["words"] if w["strong"]), None)
+        if not punch or t is None or t - last < 2.5:
+            continue
+        last = t
+        a = int(t * fps)
+        nx = min([e for e in ends if e > a] or [n])
+        b = min(n, nx, int((g["b"] + 0.5) * fps))
+        m = b - a
+        if m > 8:
+            env = np.minimum(1, np.minimum(np.arange(m) / 4, (m - np.arange(m)) / 8 if b != nx else 9))
+            z[a:b] += punch * env * (2 - env)
+    return z
 
 
 # ---------------------------------------------------------------- drawing
@@ -191,7 +251,57 @@ class Painter:
         self.cache[key] = a
         return a
 
-    def draw(self, fr, groups, t):
+    def card(self, text):
+        """white words on a dark rounded plate, up to three lines, *key words* in the accent colour"""
+        if ("card", text) in self.cache:
+            return self.cache["card", text]
+        words, strong = [], False
+        for w in text.split():
+            on = strong or w.startswith("*")
+            strong = on and not re.search(r"\*\W*$", w[1:] if w.startswith("*") else w)
+            words.append((w.replace("*", ""), on))
+        for size in (74, 66, 58, 50, 44):
+            f = font(size)
+            gap = f.getlength(" ")
+            full = sum(f.getlength(w[0]) + gap for w in words)
+            for room in [860] if full <= 860 else [full / k * s for k in (2, 3) for s in (1.0, 1.1, 1.25) if full / k * s <= 860] + [860]:  # even rows, no lonely word
+                rows = [[]]
+                for w in words:
+                    if rows[-1] and sum(f.getlength(q[0]) + gap for q in rows[-1]) + f.getlength(w[0]) > room:
+                        rows.append([])
+                    rows[-1].append(w)
+                if len(rows) <= max(1, int(np.ceil(full / 860))) + (0 if full <= 1600 else 1):
+                    break
+            if len(rows) <= 3:
+                break
+        wide = [sum(f.getlength(q[0]) for q in r) + gap * (len(r) - 1) for r in rows]
+        px, py, lh = 38, 26, round(size * 1.22)
+        im = Image.new("RGBA", (int(max(wide)) + 2 * px, lh * len(rows) + 2 * py))
+        d = ImageDraw.Draw(im)
+        d.rounded_rectangle([0, 0, im.width - 1, im.height - 1], 30, fill=(12, 12, 14, 205))
+        for i, (r, l) in enumerate(zip(rows, wide)):
+            x = (im.width - l) / 2
+            for w, on in r:
+                d.text((x, py + lh * i + size * 0.98), w, font=f, fill=(self.accent if on else (255, 255, 255)) + (255,), anchor="ls")
+                x += f.getlength(w) + gap
+        self.cache["card", text] = a = np.array(im)
+        return a
+
+    def paint(self, fr, im, y):
+        h, w = im.shape[:2]
+        H, W = fr.shape[:2]
+        x, y = (W - w) // 2, int(y * H - h / 2)
+        x0, y0, x1, y1 = max(0, x), max(0, y), min(W, x + w), min(H, y + h)
+        im = im[y0 - y:y1 - y, x0 - x:x1 - x]
+        out = fr.copy()
+        a = im[..., 3:].astype(np.uint16)
+        out[y0:y1, x0:x1] = ((im[..., :3] * a + out[y0:y1, x0:x1] * (255 - a) + 127) // 255).astype(np.uint8)
+        return out
+
+    def draw(self, fr, groups, t, texts=()):
+        for c in texts:
+            if c["a"] <= t < c["b"]:
+                fr = self.paint(fr, self.card(c["t"]), c["y"])
         g = next((g for g in groups if g["a"] <= t < g["b"]), None)
         if not g:
             return fr
@@ -200,15 +310,7 @@ class Painter:
         k = 0.82 + 0.18 * (1 - (1 - u) ** 3)
         if k < 0.995:
             im = cv2.resize(im, None, fx=k, fy=k, interpolation=cv2.INTER_AREA)
-        h, w = im.shape[:2]
-        H, W = fr.shape[:2]
-        x, y = (W - w) // 2, int(g["y"] * H - h / 2)
-        x0, y0, x1, y1 = max(0, x), max(0, y), min(W, x + w), min(H, y + h)
-        im = im[y0 - y:y1 - y, x0 - x:x1 - x]
-        out = fr.copy()
-        a = im[..., 3:].astype(np.uint16)
-        out[y0:y1, x0:x1] = ((im[..., :3] * a + out[y0:y1, x0:x1] * (255 - a) + 127) // 255).astype(np.uint8)
-        return out
+        return self.paint(fr, im, g["y"])
 
 
 def sheet(items, cols, tw, th, path):

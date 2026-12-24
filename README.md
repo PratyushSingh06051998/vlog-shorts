@@ -1,6 +1,6 @@
 # 🎬 Vlog Shorts
 
-**One long vlog goes in. Three to five vertical Shorts come out, each with a hook, a story, captions, a title and hashtags.**
+**One long vlog goes in. Three to five vertical Shorts come out, each with a hook, a story, captions, a thumbnail, a title, a description and hashtags.**
 
 Your best eight seconds are at minute seven, and nobody on Shorts will ever get there.
 
@@ -34,11 +34,11 @@ flowchart LR
     E --> F
     F --> G{"You choose"}
     G --> H["Cut, follow the face,<br/>add captions"]
-    H --> I["Finished Short"]
-    I --> J["Optional: music,<br/>motion, sounds"]
+    H --> I["Checked clip by clip,<br/>mistakes fixed"]
+    I --> J["Short + thumbnail +<br/>title, description, hashtags"]
 ```
 
-**1. It listens and looks.** Every word gets a time. Snapshots catch what nobody talks about: the view, the plate, the street.
+**1. It listens twice and looks.** Once for the words, once for the meaning. Every word gets a time. Snapshots catch what nobody talks about: the view, the plate, the street.
 
 **2. It finds the hook.** The first two seconds are the strongest picture or line in the story. Never "hello guys, welcome back".
 
@@ -51,29 +51,34 @@ from one place can run over pictures from another. Only your own words, and neve
 
 **4. You approve.** You see title, story, clips, length and hashtags before anything is made.
 
-**5. Your Mac makes it.** 1080×1920, face in frame, captions in time with the words, sound levelled.
+**5. Your Mac makes it.** 1080×1920, showing what is being talked about, captions in time with the words, sound levelled.
 
-**6. Extras, if you like.** Music, movement and sounds go into a **second file**, so the clean one is always there.
+**6. It checks its own work.** Every finished Short is measured, listened to again and looked at clip by clip: cut sentences, missing
+captions, songs under the picture, dark shots, transitions. Mistakes are fixed before you see it.
+
+**7. It gets it ready to post.** Claude looks at what does well on YouTube for your place or topic, then writes the title, description and
+hashtags, and makes a thumbnail from your own footage.
 
 ## Everything it can do
 
 | | |
 |---|---|
 | **Moments** | places, food from order to reaction, small adventures, surprises, useful tips, funny bits |
-| **Story** | joins 2 to 8 second clips from different parts, 20 to 45 seconds in total |
+| **Story** | joins clips from different parts, sentences are allowed to finish, 25 to 60 seconds in total |
 | **Voice over** | puts your own speech over other pictures from the vlog |
 | **Face tracking** | works out who is **speaking** and keeps them in the crop. With two people it switches between them |
 | **Views** | slow pans, or the whole wide picture on a blurred background |
 | **Captions** | a few words at a time, the spoken word lights up, key words are bigger, kept off faces |
 | **Hinglish** | Hindi speech becomes *"Yahan ka khana amazing hai"*, not a translation. English works too |
-| **Clean cuts** | a cut never lands in the middle of a word |
-| **Titles** | under 60 characters, plus a description and 4 to 6 hashtags, ready to copy from `titles.txt` |
-| **Music** | chosen by mood, quieter whenever someone speaks. Your own tracks work too |
-| **Motion** | gentle or lively zooms on the key words |
-| **Sounds** | whoosh, pop, wow, tada, ooh, oh-no, crickets, scratch, boom, riser |
+| **Context text** | short on-screen lines that set the scene, name the place or add a joke |
+| **Clean cuts** | cuts move to a real pause, and a check warns about any that fall inside speech |
+| **Transitions** | whip slides, cut-out reveals, split screens and fast openings, where the place changes or nobody is talking |
+| **Thumbnail** | 1080×1920 collage for every Short: cut-out people and food, big title, saved next to the video |
+| **Titles** | researched on YouTube each time, with a description and 4 to 5 hashtags, ready to copy from `titles.txt` |
+| **Final check** | every Short is verified and repaired before it is handed over |
 | **iPhone HDR** | converted so colours don't look washed out |
 
-It does not upload to YouTube, and it does not invent footage or voices.
+It does not upload to YouTube, it does not add music or sound effects (add those in the YouTube app), and it does not invent footage or voices.
 
 ## Show it what you like
 
@@ -85,7 +90,6 @@ open, how fast they cut, how captions look and how titles sound. It copies the *
 | Overall style | `example/` | 3 to 5 Shorts, and a `notes.txt` with what you like about them |
 | Rules to remember | just say it, or `rules.md` | "never start with me walking" |
 | Caption look | `style.json` | see below |
-| Your music | `music/` | files you have the rights to |
 | One Short | just say it | "shorter", "start with the view", "follow the person on the left" |
 
 ```json
@@ -104,7 +108,7 @@ written in Latin letters.
 | **About 5 GB free** | 1.6 GB speech model, about 1 GB of Python packages, and room for your videos |
 | **Your vlog as a file** | mp4, mov, m4v, mkv or webm. 1080p works, **4K looks better** because the crop uses only part of the picture |
 
-Chrome, an editing app and an API key are **not** needed.
+An editing app and an API key are **not** needed. Thumbnails use the cut-out tool built into macOS.
 
 ## Install
 
@@ -112,7 +116,7 @@ Chrome, an editing app and an API key are **not** needed.
 git clone https://github.com/PratyushSingh06051998/vlog-shorts ~/.claude/skills/vlog-shorts
 bash ~/.claude/skills/vlog-shorts/setup.sh
 ```
-Setup runs once and is mostly downloads. Add `--no-music` to skip the ten free tracks. Wait for **READY**.
+Setup runs once and is mostly downloads. Wait for **READY**.
 
 ## Make your first Shorts
 
@@ -120,59 +124,46 @@ Setup runs once and is mostly downloads. Add `--no-music` to skip the ten free t
 mkdir -p ~/Movies/VlogShorts && cd ~/Movies/VlogShorts
 claude
 ```
-1. Type `/vlog-shorts`. It makes the folders `input`, `example`, `output` and `music`.
+1. Type `/vlog-shorts`. It makes the folders `input`, `example` and `output`.
 2. Put your vlog in `input/`, and Shorts you like in `example/` if you have some.
 3. Say *"make shorts from my vlog"*. The first pass writes down every word, which takes a while on a long video.
 4. Choose from the list and ask for changes.
-5. Find them in `output/<your vlog>/`, next to `titles.txt`.
-6. Say yes or no to music and motion. Post.
+5. Find them in `output/<your vlog>/`, each with its thumbnail, next to `titles.txt`.
+6. Watch each one once with sound. Post.
 
 Coming back later? *"Make Short 3 shorter"* works without reading the vlog again.
 
 ## Tokens and usage
 
-The heavy work (transcribing, face tracking, cutting, captions, music) runs on **your Mac and costs no tokens**. Claude's part is reading
-and deciding.
-
-| Step | Tokens, roughly, for a 10-minute vlog |
-|---|---|
-| Loading the skill | 2,000 |
-| Reading the transcript | 5,000 to 10,000 |
-| Looking at up to 4 snapshot sheets | 6,000 to 12,000 |
-| Writing the plan | 2,000 to 4,000 |
-| Rendering | **0** beyond the command itself |
-| One check picture | 1,500 to 3,000 |
-| Music and motion | a few hundred: one command, nothing is read again |
-| **Together** | **about 17,000 to 31,000 of new content** |
-
-This is worked out from the size of the files, not measured. Claude Code also re-reads the conversation at each step, so your usage page
-will show more. It counts towards your plan's normal limits. **To save more:** start a new session for each vlog, ask for all changes in one
-message, and keep `example/` to a few videos.
+The heavy work (transcribing, face tracking, cutting, captions, transitions, thumbnails) runs on **your Mac and costs no tokens**. Claude's
+part is reading the transcript and pictures, planning, checking each Short and looking at YouTube. It counts towards your plan's normal
+limits. **To save more:** start a new session for each vlog, ask for all changes in one message, and keep `example/` to a few videos.
 
 ## What runs inside
 
 | Part | Job | Where |
 |---|---|---|
-| Claude | chooses moments, writes story, captions and titles | Anthropic, on your plan |
+| Claude | chooses moments, writes story, captions and titles, checks the result | Anthropic, on your plan |
 | [faster-whisper](https://github.com/SYSTRAN/faster-whisper), large-v3-turbo | speech to words with times | your Mac |
 | OpenCV YuNet, MediaPipe | finds faces and sees whose lips move | your Mac |
 | ffmpeg | cutting, joining, exporting | your Mac |
+| macOS Vision | cuts people and food out for thumbnails | your Mac |
 | Pillow, Montserrat Bold | draws the captions | your Mac |
 
-**Privacy:** the video file is not uploaded. Claude does receive the transcript, the small snapshot sheets, sheets of your example Shorts
-and the check picture.
+**Privacy:** the video file is not uploaded. Claude does receive the transcript, the small snapshot sheets, sheets of your example Shorts,
+thumbnail stills and the check pictures. The YouTube research sends only search words.
 
 ```
 SKILL.md      what Claude follows          scripts/    the engine
-setup.sh      one-time install             assets/     font, face models, sounds, music list
+setup.sh      one-time install             assets/     font, face models
 vs            starts the engine
 ```
 
-You can run the engine by hand from your project folder with `~/.claude/skills/vlog-shorts/vs`: `prep`, `render`, `check`, `extras`, `status`.
+You can run the engine by hand from your project folder with `~/.claude/skills/vlog-shorts/vs`: `prep`, `look`, `lint`, `render`, `check`, `titles`, `still`, `thumb`, `clean`, `status`.
 
 ## Good to know
 
-- Even free music can get a copyright claim on YouTube. The plain file has none, so you can add a song in the YouTube app instead.
+- Music that was playing while you filmed can still get a copyright claim. The check points out songs it hears.
 - Whisper mishears names. Claude fixes what it can; read the captions before you post.
 - Film people with a little space around them. A face at the very edge of the picture is hard to crop well.
 - Nobody can promise views. This gets you more finished Shorts, and better openings.
@@ -187,7 +178,6 @@ You can run the engine by hand from your project folder with `~/.claude/skills/v
 
 ## License
 
-The code is [MIT](LICENSE). Fonts, models and sounds have their own free licences, listed in [LICENSES.md](LICENSES.md). Music is
-downloaded from Mixkit during setup under its licence and is not in this repo. Not affiliated with Anthropic or YouTube.
+The code is [MIT](LICENSE). Fonts and models have their own free licences, listed in [LICENSES.md](LICENSES.md). Not affiliated with Anthropic or YouTube.
 
 **If a forgotten minute of your vlog became your best Short, leave a ⭐.**
