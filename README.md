@@ -174,6 +174,8 @@ You can run the engine by hand from your project folder with `~/.claude/skills/v
 | It follows the wrong person | "in Short 2, follow the person on the right" |
 | Strange words in the transcript | set `language` in `style.json`, then ask it to redo the transcript |
 
+**Update it:** `git -C ~/.claude/skills/vlog-shorts pull`, then run `setup.sh` again.
+
 **Remove it:** `rm -rf ~/.vlog-shorts ~/.claude/skills/vlog-shorts`, and the speech model in `~/.cache/huggingface`.
 
 ## License
